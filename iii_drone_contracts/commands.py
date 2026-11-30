@@ -68,6 +68,8 @@ class CommandId(str, Enum):
     RUNTIME_LIST_SERVICES = "runtime.list_services"
 
     ROSBAG_START = "rosbag.start"
+    OPTI_TRACK_CALIBRATION_START = "opti_track.calibration.start"
+    OPTI_TRACK_CALIBRATION_CANCEL = "opti_track.calibration.cancel"
     ROSBAG_STOP = "rosbag.stop"
     ROSBAG_LIST = "rosbag.list"
     ROSBAG_DOWNLOAD = "rosbag.download"

@@ -46,6 +46,8 @@ def test_stable_command_id_values():
         CommandId.RUNTIME_SYSTEM_START: "runtime.system_start",
         CommandId.RUNTIME_SERVICE_RESTART: "runtime.service.restart",
         CommandId.ROSBAG_START: "rosbag.start",
+        CommandId.OPTI_TRACK_CALIBRATION_START: "opti_track.calibration.start",
+        CommandId.OPTI_TRACK_CALIBRATION_CANCEL: "opti_track.calibration.cancel",
         CommandId.ROSBAG_STOP: "rosbag.stop",
         CommandId.ROSBAG_LIST: "rosbag.list",
         CommandId.ROSBAG_DOWNLOAD: "rosbag.download",

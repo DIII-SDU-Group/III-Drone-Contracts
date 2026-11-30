@@ -190,6 +190,43 @@ class SystemDomainState(DomainMetadata):
     capabilities: ProfileCapabilities | None = None
 
 
+class OptiTrackCalibrationState(ContractModel):
+    """The pose relay's body-alignment calibration (opti_track profile).
+
+    The relay fits the fixed rotation between the OptiTrack rigid body's axes
+    and the flight controller's while the aircraft is moved by hand, applies
+    it when the fit is good enough, and the runtime persists it to the
+    profile's parameters. Angles are degrees, Z-Y-X.
+    """
+
+    state: Literal["idle", "collecting", "succeeded", "failed", "cancelled", "unknown"] = "unknown"
+    session_id: str | None = None
+    message: str | None = None
+    hint: str | None = None
+    progress: float | None = None
+    elapsed_s: float | None = None
+    timeout_s: float | None = None
+    rotation_deg: float | None = None
+    axis_spread: float | None = None
+    residual_deg: float | None = None
+    uncertainty_deg: float | None = None
+    lag_ms: float | None = None
+    windows: int | None = None
+    estimate_roll_deg: float | None = None
+    estimate_pitch_deg: float | None = None
+    estimate_yaw_deg: float | None = None
+    result_roll_deg: float | None = None
+    result_pitch_deg: float | None = None
+    result_yaw_deg: float | None = None
+    applied_roll_deg: float | None = None
+    applied_pitch_deg: float | None = None
+    applied_yaw_deg: float | None = None
+    freshness: Freshness = Freshness.UNKNOWN
+    timestamp: datetime | None = None
+    persisted: bool | None = None
+    persist_message: str | None = None
+
+
 class ExternalVisionState(ContractModel):
     """Motion-capture positioning health for a PX4 that fuses external vision.
 
@@ -220,6 +257,7 @@ class ExternalVisionState(ContractModel):
     fusion_timestamp: datetime | None = None
     origin_valid: bool | None = None
     origin_freshness: Freshness = Freshness.UNKNOWN
+    calibration: OptiTrackCalibrationState | None = None
 
 
 class VehicleDomainState(DomainMetadata):
