@@ -181,6 +181,32 @@ class TelemetryFieldState(ContractModel):
     detail: str | None = None
 
 
+class AutoStopState(ContractModel):
+    """The runtime's automatic III stop after a flight.
+
+    On the profiles where it is enabled (``real`` and ``opti_track`` by
+    default) the runtime stops III once the aircraft disarmed with no mission
+    or custom operation active, or once the one active at the disarm ended
+    while still disarmed: after a grace period and a re-check, through the
+    operator's own ``runtime.stop`` with a reason (``auto stop: disarmed``,
+    ``auto stop: mission ended while disarmed``, ``auto stop: custom operation
+    ended while disarmed``).
+    """
+
+    enabled: bool = False
+    # pending: the grace period runs; stopping: the stop command runs.
+    state: Literal["disabled", "idle", "pending", "stopping"] = "disabled"
+    detail: str | None = None
+    pending_reason: str | None = None
+    # ISO 8601 UTC: when the pending stop is due.
+    stop_due_at: str | None = None
+    last_reason: str | None = None
+    last_result: Literal["stopped", "failed", "cancelled"] | None = None
+    last_detail: str | None = None
+    # ISO 8601 UTC.
+    last_at: str | None = None
+
+
 class SystemDomainState(DomainMetadata):
     latest: dict[str, Any] = Field(default_factory=dict)
     api_state: str = "unknown"
@@ -188,6 +214,14 @@ class SystemDomainState(DomainMetadata):
     booted: bool | None = None
     active: bool | None = None
     capabilities: ProfileCapabilities | None = None
+    # running: every node active; stopped: not booted or nothing meant to
+    # run; transition: starting, stopping or recovering; unknown: unreadable.
+    iii_state: Literal["running", "stopped", "transition", "unknown"] = "unknown"
+    auto_stop: AutoStopState | None = None
+    # The III log session the runtime's log sources show
+    # (``flight-data/<profile>/logs/<UTC date>/<session id>/``).
+    log_session_id: str | None = None
+    log_session_dir: str | None = None
 
 
 class OptiTrackCalibrationState(ContractModel):
@@ -517,19 +551,116 @@ class SimulationDomainState(DomainMetadata):
     px4_gazebo_status: str = "unknown"
 
 
+class RosbagRecording(ContractModel):
+    """One flight-recorder recording, a segment of a flight.
+
+    Stored as ``<storage_root>/<date>/<segment>/<YYYY-MM-DD_HH-MM-SSZ>/``;
+    ``recording_id`` is that path relative to the storage root. The end
+    fields come from the recording's ``segment.yaml`` once it is finished.
+    """
+
+    recording_id: str
+    date: str
+    segment: str
+    path: str | None = None
+    # finished: rosbag2 closed the bag; recording: the recorder is writing it;
+    # incomplete: neither (the recorder stopped without closing it).
+    state: Literal["finished", "recording", "incomplete"] = "incomplete"
+    started_at: str | None = None
+    start_reason: str | None = None
+    ended_at: str | None = None
+    end_reason: str | None = None
+    flight_id: str | None = None
+    mission_id: str | None = None
+    profile: str | None = None
+    topic_count: int | None = None
+    size_bytes: int | None = None
+
+
+class Px4LogStaging(ContractModel):
+    """The runtime host's PX4 log stager.
+
+    Only while the aircraft is disarmed and III is stopped (on entering that
+    state, and once on connecting to PX4 in it) the runtime downloads every
+    closed PX4 log not staged yet, newest first, to
+    ``/home/iii/ws/flight-data/<profile>/px4-logs/<UTC date>/<UTC start>Z.ulg``.
+    Arming or III starting cancels a download. The profile is this runtime's
+    for a log recorded in its session, else the one its flight recordings
+    show, else ``unknown``.
+    """
+
+    enabled: bool = False
+    # disabled: the runtime profile has no flight-data folder;
+    # waiting_for_disarm: armed (or the arm state is unknown);
+    # waiting_for_iii_stop: disarmed, but III runs (or its state is unknown);
+    # waiting_for_log_close: disarmed with III stopped, waiting before the
+    # next download; draining: PX4 is still sending a cancelled download
+    # (MAVSDK cannot stop one), so the next one waits.
+    state: Literal[
+        "disabled",
+        "idle",
+        "waiting_for_disarm",
+        "waiting_for_iii_stop",
+        "waiting_for_log_close",
+        "downloading",
+        "draining",
+    ] = "idle"
+    detail: str | None = None
+    # This runtime profile's px4-logs directory.
+    directory: str | None = None
+    # The log being downloaded, relative to its profile's px4-logs directory;
+    # progress is 0..1.
+    current_file: str | None = None
+    current_profile: str | None = None
+    current_size_bytes: int | None = None
+    progress: float | None = None
+    # Closed PX4 logs not staged yet, as of the last listing.
+    pending_count: int | None = None
+    # Logs staged since the runtime started.
+    staged_count: int = 0
+    last_staged_file: str | None = None
+    last_staged_size_bytes: int | None = None
+    # ISO 8601 UTC.
+    last_staged_at: str | None = None
+    last_error: str | None = None
+    last_error_at: str | None = None
+
+
 class RosbagDomainState(DomainMetadata):
+    """The runtime host's flight data: the flight recorder and PX4 logs.
+
+    The flight recorder records every flight by itself. A flight is split into
+    segments (``manual``, ``custom-operation`` or the mission catalog id), each
+    its own recording, under ``storage_root``
+    (``/home/iii/ws/flight-data/<profile>/rosbags``).
+    """
+
     latest: dict[str, Any] = Field(default_factory=dict)
     recording: bool = False
+    # "manual", "custom-operation" or a mission catalog id; None when idle.
+    segment: str | None = None
     recording_id: str | None = None
     output_dir: str | None = None
     storage_root: str | None = None
-    available_topics: list[str] = Field(default_factory=list)
-    owner: str = "unknown"
-    size_bytes: int | None = None
-    free_space_bytes: int | None = None
+    # ISO 8601 UTC.
     started_at: str | None = None
     duration_seconds: float | None = None
+    # recorder_started, takeoff, mission_started, mission_ended,
+    # custom_operation_started, custom_operation_ended or recorder_restarted.
+    start_reason: str | None = None
+    flight_id: str | None = None
+    airborne: bool | None = None
+    mission_active: bool | None = None
+    mission_id: str | None = None
+    custom_operation_active: bool | None = None
+    topic_count: int | None = None
+    size_bytes: int | None = None
+    free_space_bytes: int | None = None
     recording_error: str | None = None
+    # Newest first.
+    recordings: list[RosbagRecording] = Field(default_factory=list)
+    # None when the runtime does not stage PX4 logs (no PX4 link configured).
+    px4_logs: Px4LogStaging | None = None
 
 
 class EventsDomainState(DomainMetadata):

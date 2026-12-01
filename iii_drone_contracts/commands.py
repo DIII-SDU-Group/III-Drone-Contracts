@@ -67,12 +67,11 @@ class CommandId(str, Enum):
     RUNTIME_LIST_ENTITIES = "runtime.list_entities"
     RUNTIME_LIST_SERVICES = "runtime.list_services"
 
-    ROSBAG_START = "rosbag.start"
     OPTI_TRACK_CALIBRATION_START = "opti_track.calibration.start"
     OPTI_TRACK_CALIBRATION_CANCEL = "opti_track.calibration.cancel"
-    ROSBAG_STOP = "rosbag.stop"
+    # The flight recorder records every flight by itself; recordings are
+    # listed, never started or stopped from outside.
     ROSBAG_LIST = "rosbag.list"
-    ROSBAG_DOWNLOAD = "rosbag.download"
 
 
 class ControlOwnerState(str, Enum):
