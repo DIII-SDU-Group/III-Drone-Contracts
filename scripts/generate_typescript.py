@@ -26,6 +26,7 @@ from iii_drone_contracts import (  # noqa: E402
     ConfigurationApplyRequest,
     ConfigurationApplyResponse,
     ConfigurationManifest,
+    FlightTimeline,
     MapState,
     OperatorEvent,
     OperatorStatePatch,
@@ -53,6 +54,7 @@ MODELS = [
     ConfigurationManifest,
     ConfigurationApplyRequest,
     ConfigurationApplyResponse,
+    FlightTimeline,
     MapState,
     WebSocketMessage,
 ]

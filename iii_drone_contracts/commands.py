@@ -69,9 +69,9 @@ class CommandId(str, Enum):
 
     OPTI_TRACK_CALIBRATION_START = "opti_track.calibration.start"
     OPTI_TRACK_CALIBRATION_CANCEL = "opti_track.calibration.cancel"
-    # The flight recorder records every flight by itself; recordings are
-    # listed, never started or stopped from outside.
-    ROSBAG_LIST = "rosbag.list"
+    # Flight data belongs to the system daemon: the runtime only reads it.
+    FLIGHT_DATA_STATUS = "flight_data.status"
+    FLIGHT_DATA_LIST = "flight_data.list"
 
 
 class ControlOwnerState(str, Enum):

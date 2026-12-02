@@ -47,11 +47,14 @@ def test_stable_command_id_values():
         CommandId.RUNTIME_SERVICE_RESTART: "runtime.service.restart",
         CommandId.OPTI_TRACK_CALIBRATION_START: "opti_track.calibration.start",
         CommandId.OPTI_TRACK_CALIBRATION_CANCEL: "opti_track.calibration.cancel",
-        CommandId.ROSBAG_LIST: "rosbag.list",
+        CommandId.FLIGHT_DATA_STATUS: "flight_data.status",
+        CommandId.FLIGHT_DATA_LIST: "flight_data.list",
     }
 
     for command, value in expected.items():
         assert command.value == value
+    # Flight data belongs to the system daemon; the retired recorder's ids are gone.
+    assert not any(command.value.startswith("rosbag.") for command in CommandId)
 
 
 def test_control_owner_states_match_spec():

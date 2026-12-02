@@ -2,12 +2,17 @@ import pytest
 from pydantic import ValidationError
 
 from iii_drone_contracts import (
-    AutoStopState,
     ConfigurationDomainState,
     ControlDomainState,
     DomainName,
     EventSource,
     ExternalVisionState,
+    FlightDataDomainState,
+    FlightDataStatus,
+    FlightSegment,
+    FlightSummary,
+    FlightTimeline,
+    FlightTimelineEvent,
     MissionDomainState,
     MissionModeRegistryEntry,
     OperatorEvent,
@@ -15,9 +20,6 @@ from iii_drone_contracts import (
     OperatorStateSnapshot,
     PayloadDomainState,
     ProfileCapabilities,
-    Px4LogStaging,
-    RosbagDomainState,
-    RosbagRecording,
     SystemDomainState,
     VehicleDomainState,
 )
@@ -37,7 +39,7 @@ def test_operator_snapshot_contains_all_agreed_domains():
         "payload",
         "configuration",
         "simulation",
-        "rosbag",
+        "flight_data",
         "events",
     ]:
         assert hasattr(snapshot, domain)
@@ -157,91 +159,133 @@ def test_system_domain_carries_profile_capabilities_to_operator_clients():
     assert actual.custom_operations == ["hover"]
 
 
-def test_rosbag_domain_reports_the_flight_recorder_and_its_recordings():
-    state = RosbagDomainState(
-        recording=True,
-        segment="manual",
-        recording_id="2026-12-01/manual/2026-12-01_14-15-02Z",
-        started_at="2026-12-01T14:15:02Z",
-        start_reason="takeoff",
-        flight_id="2026-12-01_14-15-02Z",
-        airborne=True,
-        mission_active=False,
-        custom_operation_active=False,
-        topic_count=42,
-        recordings=[
-            RosbagRecording(
-                recording_id="2026-12-01/manual/2026-12-01_14-15-02Z",
-                date="2026-12-01",
-                segment="manual",
-                state="recording",
-            )
+DAEMON_FLIGHT_DATA = {
+    "root": "/home/iii/ws/flight-data",
+    "profile": "opti_track",
+    "flight": {
+        "id": "2026-12-02_14-02-10Z",
+        "dir": "/home/iii/ws/flight-data/opti_track/2026-12-02/2026-12-02_14-02-10Z",
+        "started_at": "2026-12-02T14:02:10Z",
+        "start_reason": "cut",
+        "armed": False,
+        "in_air": False,
+        "takeoffs": 1,
+        "airborne_seconds": 412.0,
+        "missions": ["opti-track-hover"],
+        "mission_active": True,
+        "mission_id": "opti-track-hover",
+        "custom_operation_active": False,
+        "gripper_closed": None,
+        "cut_hold": "mission",
+        "flown": True,
+    },
+    "recording": {
+        "active": True,
+        "pid": 4242,
+        "bag_dir": "/home/iii/ws/flight-data/opti_track/2026-12-02/2026-12-02_14-02-10Z/rosbag",
+        "size_bytes": 1024,
+        "topic_count": 31,
+        "started_at": "2026-12-02T14:02:11Z",
+        "error": None,
+    },
+    "px4_link": {"connected": True, "armed": False, "in_air": False, "landed_state": "on_ground", "error": None},
+    "px4_log": {
+        "state": "downloading",
+        "blocking": True,
+        "file": "2026-12-02_14-03-01Z.ulg",
+        "flight_id": "2026-12-02_14-02-10Z",
+        "size_bytes": 16009415,
+        "progress": 0.4,
+        "eta_seconds": 42.0,
+        "pending_count": 2,
+        "last_staged": None,
+        "last_error": None,
+        "detail": "downloading the log PX4 closed at the cut",
+    },
+    "auto_stop": {
+        "enabled": True,
+        "keep_running": ["configuration_server", "tf"],
+        "last": {"at": "2026-12-02T14:12:40Z", "stopped": ["pl_mapper"], "kept": ["tf"], "result": "stopped", "detail": None},
+    },
+    "storage": {"used_bytes": 10, "budget_bytes": 40_000_000_000, "min_free_bytes": 15_000_000_000, "free_bytes": 50_000_000_000},
+    "a_field_a_newer_daemon_adds": 1,
+}
+
+
+def test_flight_data_status_reads_the_daemons_object_and_ignores_new_fields():
+    status = FlightDataStatus.model_validate(DAEMON_FLIGHT_DATA)
+
+    assert status.flight.cut_hold == "mission"
+    assert status.px4_log.blocking is True and status.px4_log.eta_seconds == 42.0
+    assert status.auto_stop.last.kept == ["tf"]
+    assert status.storage.free_bytes == 50_000_000_000
+    # No open flight, no daemon parts: defaults.
+    empty = FlightDataStatus.model_validate({"root": "/r", "profile": "sim", "flight": None})
+    assert empty.flight is None and empty.px4_log.blocking is False and empty.recording.active is False
+    with pytest.raises(ValidationError):
+        FlightDataStatus.model_validate({"flight": {"id": "x", "cut_hold": "armed"}})
+
+
+def test_flight_data_domain_carries_the_daemon_status_and_the_flights():
+    status = FlightDataStatus.model_validate(DAEMON_FLIGHT_DATA)
+    state = FlightDataDomainState(
+        root=status.root,
+        profile=status.profile,
+        flight=status.flight,
+        recording=status.recording,
+        px4_link=status.px4_link,
+        px4_log=status.px4_log,
+        auto_stop=status.auto_stop,
+        storage=status.storage,
+        flights=[
+            FlightSummary(id="2026-12-02_14-02-10Z", open=True, flown=True, takeoffs=1),
+            FlightSummary(
+                id="2026-12-02_13-40-02Z",
+                ended_at="2026-12-02T14:02:10Z",
+                end_reason="cut",
+                flown=False,
+                px4_logs=[{"file": "2026-12-02_13-41-00Z.ulg", "size": 10, "state": "staged"}],
+            ),
         ],
     )
 
     actual = OperatorStatePatch.model_validate_json(
-        OperatorStatePatch(domain=DomainName.ROSBAG, state=state).model_dump_json()
+        OperatorStatePatch(domain=DomainName.FLIGHT_DATA, state=state).model_dump_json()
     ).state
 
-    assert actual.segment == "manual"
-    assert actual.recordings[0].state == "recording"
-    # Recordings are never started or stopped from outside: no owner.
-    assert "owner" not in RosbagDomainState.model_fields
-    assert "available_topics" not in RosbagDomainState.model_fields
-    with pytest.raises(ValidationError):
-        RosbagRecording(recording_id="x", date="2026-12-01", segment="manual", state="stopped")
+    assert isinstance(actual, FlightDataDomainState)
+    assert actual.px4_log.blocking is True
+    assert actual.flights[0].open is True
+    assert actual.flights[1].flown is False and actual.flights[1].px4_logs[0].state == "staged"
+    assert FlightDataDomainState().px4_log is None
+    assert "rosbag" not in OperatorStateSnapshot.model_fields
+    assert DomainName.FLIGHT_DATA.value == "flight_data"
 
 
-def test_rosbag_domain_carries_the_px4_log_stager_state():
-    state = RosbagDomainState(
-        storage_root="/home/iii/ws/flight-data/real/rosbags",
-        px4_logs=Px4LogStaging(
-            enabled=True,
-            state="downloading",
-            detail="downloading 2026-12-01/2026-12-01_14-15-02Z.ulg",
-            directory="/home/iii/ws/flight-data/real/px4-logs",
-            current_file="2026-12-01/2026-12-01_14-15-02Z.ulg",
-            current_size_bytes=29_700_000,
-            progress=0.4,
-            current_profile="real",
-            pending_count=3,
-            staged_count=1,
-            last_staged_file="/home/iii/ws/flight-data/real/px4-logs/2026-12-01/2026-12-01_10-00-00Z.ulg",
-            last_staged_size_bytes=12_000_000,
-            last_staged_at="2026-12-01T10:06:00Z",
-        ),
+def test_flight_timeline_carries_events_and_segments():
+    timeline = FlightTimeline(
+        flight=FlightSummary(id="2026-12-02_14-02-10Z"),
+        events=[FlightTimelineEvent(t="2026-12-02T14:03:01Z", event="armed")],
+        segments=[
+            FlightSegment(kind="ground", label="Ground before first arm", start="2026-12-02T14:02:10Z", end="2026-12-02T14:03:01Z", duration_seconds=51.0),
+            FlightSegment(kind="mission", label="Mission opti-track-hover", start="2026-12-02T14:03:05Z", details={"mission_id": "opti-track-hover"}),
+        ],
     )
 
-    actual = OperatorStatePatch.model_validate_json(
-        OperatorStatePatch(domain=DomainName.ROSBAG, state=state).model_dump_json()
-    ).state
+    actual = FlightTimeline.model_validate_json(timeline.model_dump_json())
 
-    assert actual.px4_logs.state == "downloading"
-    assert actual.px4_logs.progress == 0.4
-    assert actual.px4_logs.pending_count == 3 and actual.px4_logs.staged_count == 1
-    assert Px4LogStaging(state="draining").state == "draining"
-    # Closed gate: armed, or disarmed with III running.
-    assert Px4LogStaging(state="waiting_for_disarm").state == "waiting_for_disarm"
-    assert Px4LogStaging(state="waiting_for_iii_stop").state == "waiting_for_iii_stop"
+    assert actual.segments[1].end is None
     with pytest.raises(ValidationError):
-        Px4LogStaging(state="waiting")
+        FlightSegment(kind="hover", label="x")
 
 
-def test_system_domain_carries_iii_state_auto_stop_and_log_session():
+def test_system_domain_carries_iii_state_and_the_flights_log_folder():
     state = SystemDomainState(
         booted=True,
         active=False,
         iii_state="stopped",
-        auto_stop=AutoStopState(
-            enabled=True,
-            state="idle",
-            detail="III stopped automatically after disarm (auto stop: disarmed)",
-            last_reason="auto stop: disarmed",
-            last_result="stopped",
-            last_at="2026-12-01T14:20:05Z",
-        ),
         log_session_id="2026-12-01_14-15-02Z",
-        log_session_dir="/home/iii/ws/flight-data/real/logs/2026-12-01/2026-12-01_14-15-02Z",
+        log_session_dir="/home/iii/ws/flight-data/real/2026-12-01/2026-12-01_14-15-02Z/logs",
     )
 
     actual = OperatorStatePatch.model_validate_json(
@@ -249,14 +293,9 @@ def test_system_domain_carries_iii_state_auto_stop_and_log_session():
     ).state
 
     assert actual.iii_state == "stopped"
-    assert actual.auto_stop.last_result == "stopped"
-    assert actual.auto_stop.last_reason == "auto stop: disarmed"
     assert actual.log_session_id == "2026-12-01_14-15-02Z"
-    assert SystemDomainState().iii_state == "unknown" and SystemDomainState().auto_stop is None
-    with pytest.raises(ValidationError):
-        AutoStopState(state="armed")
+    assert SystemDomainState().iii_state == "unknown"
+    # The auto stop is the daemon's (flight data domain), not the runtime's.
+    assert "auto_stop" not in SystemDomainState.model_fields
     with pytest.raises(ValidationError):
         SystemDomainState(iii_state="booting")
-    assert RosbagDomainState().px4_logs is None
-    with pytest.raises(ValidationError):
-        Px4LogStaging(state="uploading")
