@@ -582,14 +582,46 @@ class FlightDataPx4Link(DaemonStatusModel):
     error: str | None = None
 
 
-class FlightDataPx4Log(DaemonStatusModel):
-    """The daemon's PX4 log download into the flights' ``px4/`` folders.
+class FlightDataPx4LogRequest(DaemonStatusModel):
+    """A PX4 log download ``iii flight-data pull`` asked the daemon for."""
 
-    ``blocking`` is true while the log PX4 closed at the last cut downloads:
-    the daemon then refuses boot, start, restart, shutdown and kill-session,
-    and the Runtime API refuses a mission start, a PX4 parameter baseline
-    apply and a flight controller reboot. The back-fill of older logs never
-    blocks.
+    id: str | None = None
+    flights: list[str] = Field(default_factory=list)
+    # queued | running | done | failed
+    state: str | None = None
+    detail: str | None = None
+    # One per log: flight_id, file, size, state (queued, downloading, pulled,
+    # on_px4, failed), error, pulled_as.
+    files: list[dict[str, Any]] = Field(default_factory=list)
+    done: int = 0
+    total: int | None = None
+    error: str | None = None
+    started_at: str | None = None
+    finished_at: str | None = None
+
+
+class FlightDataPx4SdCard(DaemonStatusModel):
+    """PX4's log rotation, read at each listing."""
+
+    # SDLOG_DIRS_MAX (0: no limit on day folders).
+    dirs_max: int | None = None
+    free_bytes: int | None = None
+    total_bytes: int | None = None
+    log_count: int | None = None
+    listed_bytes: int | None = None
+    error: str | None = None
+
+
+class FlightDataPx4Log(DaemonStatusModel):
+    """PX4's logs of the flights: listed at each cut, downloaded on request.
+
+    PX4's SD card is the store: at each cut the daemon lists PX4's logs and
+    notes each flight's log(s) as ``on_px4``; ``iii flight-data pull`` asks it
+    to download them (``request``). ``blocking`` is true while a download (or
+    a cancelled transfer PX4 still sends) runs: III's PX4 arming check then
+    refuses arming, the daemon refuses boot, start, restart, shutdown and
+    kill-session, and the Runtime API refuses a mission start, a PX4 parameter
+    baseline apply and a flight controller reboot.
     """
 
     state: str = "unknown"
@@ -600,28 +632,24 @@ class FlightDataPx4Log(DaemonStatusModel):
     # 0..1
     progress: float | None = None
     eta_seconds: float | None = None
-    # Closed PX4 logs not staged anywhere yet (the back-fill).
+    # Logs the flights list as still on PX4, and their size.
     pending_count: int | None = None
-    last_staged: dict[str, Any] | None = None
+    pending_bytes: int | None = None
+    # Logs PX4 no longer lists before they were pulled.
+    missing_count: int | None = None
+    # PX4 logs that ended outside every flight (never downloaded).
+    unattributed_count: int | None = None
+    request: FlightDataPx4LogRequest | None = None
+    sd_card: FlightDataPx4SdCard | None = None
+    # Logs still on PX4 that PX4's log rotation may delete at its next boot.
+    at_risk: list[dict[str, Any]] = Field(default_factory=list)
+    warning: str | None = None
+    last_listed_at: str | None = None
+    last_pulled: dict[str, Any] | None = None
+    # engaged, acknowledged, ack_age_seconds, detail
+    arming_lock: dict[str, Any] | None = None
     last_error: str | None = None
     detail: str | None = None
-
-
-class FlightDataAutoStopRun(DaemonStatusModel):
-    at: str | None = None
-    stopped: list[str] = Field(default_factory=list)
-    kept: list[str] = Field(default_factory=list)
-    result: str | None = None
-    detail: str | None = None
-
-
-class FlightDataAutoStop(DaemonStatusModel):
-    """At a cut, on ``real`` and ``opti_track``, the daemon stops every III
-    node and service except the profile's keep-running list."""
-
-    enabled: bool = False
-    keep_running: list[str] = Field(default_factory=list)
-    last: FlightDataAutoStopRun | None = None
 
 
 class FlightDataStorage(DaemonStatusModel):
@@ -642,7 +670,6 @@ class FlightDataStatus(DaemonStatusModel):
     recording: FlightDataRecording = Field(default_factory=FlightDataRecording)
     px4_link: FlightDataPx4Link = Field(default_factory=FlightDataPx4Link)
     px4_log: FlightDataPx4Log = Field(default_factory=FlightDataPx4Log)
-    auto_stop: FlightDataAutoStop = Field(default_factory=FlightDataAutoStop)
     storage: FlightDataStorage = Field(default_factory=FlightDataStorage)
 
 
@@ -651,8 +678,10 @@ class FlightPx4Log(DaemonStatusModel):
 
     file: str
     size: int | None = None
-    # pending | downloading | staged
-    state: str = "pending"
+    # on_px4 | downloading | pulled | missing (older daemons: pending, staged)
+    state: str = "on_px4"
+    # PX4's listed (last-written) time, ISO 8601 UTC.
+    listed: str | None = None
 
 
 class FlightSummary(ContractModel):
@@ -716,7 +745,7 @@ class FlightDataDomainState(DomainMetadata):
     """The runtime host's flight data, owned by the system daemon.
 
     The daemon's ``flight_data`` status (the open flight, the recording, the
-    PX4 link, the PX4 log download, the auto stop and the storage) and the
+    PX4 link, the PX4 logs and the storage) and the
     flights in ``flight-data/<profile>/`` read from the tree, newest first.
     """
 
@@ -727,7 +756,6 @@ class FlightDataDomainState(DomainMetadata):
     recording: FlightDataRecording | None = None
     px4_link: FlightDataPx4Link | None = None
     px4_log: FlightDataPx4Log | None = None
-    auto_stop: FlightDataAutoStop | None = None
     storage: FlightDataStorage | None = None
     # Newest first.
     flights: list[FlightSummary] = Field(default_factory=list)

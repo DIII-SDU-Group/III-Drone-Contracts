@@ -198,14 +198,25 @@ DAEMON_FLIGHT_DATA = {
         "progress": 0.4,
         "eta_seconds": 42.0,
         "pending_count": 2,
-        "last_staged": None,
+        "pending_bytes": 32_000_000,
+        "missing_count": 0,
+        "unattributed_count": 3,
+        "request": {
+            "id": "1764684000-1", "flights": ["2026-12-02_14-02-10Z"], "state": "running",
+            "detail": "downloading", "done": 0, "total": 1, "error": None,
+            "files": [{"flight_id": "2026-12-02_14-02-10Z", "file": "2026-12-02_14-12-41Z.ulg",
+                       "size": 16009415, "state": "downloading"}],
+            "started_at": "2026-12-02T14:20:00Z", "finished_at": None,
+        },
+        "sd_card": {"dirs_max": 0, "free_bytes": 30_000_000_000, "total_bytes": 31_000_000_000,
+                    "log_count": 12, "listed_bytes": 900_000_000, "error": None},
+        "at_risk": [],
+        "warning": None,
+        "last_listed_at": "2026-12-02T14:12:45Z",
+        "last_pulled": None,
+        "arming_lock": {"engaged": True, "acknowledged": True, "ack_age_seconds": 1.2, "detail": "refusing"},
         "last_error": None,
-        "detail": "downloading the log PX4 closed at the cut",
-    },
-    "auto_stop": {
-        "enabled": True,
-        "keep_running": ["configuration_server", "tf"],
-        "last": {"at": "2026-12-02T14:12:40Z", "stopped": ["pl_mapper"], "kept": ["tf"], "result": "stopped", "detail": None},
+        "detail": "downloading PX4 log 2026-12-02_14-12-41Z.ulg into 2026-12-02_14-02-10Z",
     },
     "storage": {"used_bytes": 10, "budget_bytes": 40_000_000_000, "min_free_bytes": 15_000_000_000, "free_bytes": 50_000_000_000},
     "a_field_a_newer_daemon_adds": 1,
@@ -217,7 +228,9 @@ def test_flight_data_status_reads_the_daemons_object_and_ignores_new_fields():
 
     assert status.flight.cut_hold == "mission"
     assert status.px4_log.blocking is True and status.px4_log.eta_seconds == 42.0
-    assert status.auto_stop.last.kept == ["tf"]
+    assert status.px4_log.request.files[0]["state"] == "downloading"
+    assert status.px4_log.sd_card.free_bytes == 30_000_000_000
+    assert "auto_stop" not in FlightDataStatus.model_fields
     assert status.storage.free_bytes == 50_000_000_000
     # No open flight, no daemon parts: defaults.
     empty = FlightDataStatus.model_validate({"root": "/r", "profile": "sim", "flight": None})
@@ -235,7 +248,6 @@ def test_flight_data_domain_carries_the_daemon_status_and_the_flights():
         recording=status.recording,
         px4_link=status.px4_link,
         px4_log=status.px4_log,
-        auto_stop=status.auto_stop,
         storage=status.storage,
         flights=[
             FlightSummary(id="2026-12-02_14-02-10Z", open=True, flown=True, takeoffs=1),
@@ -244,7 +256,8 @@ def test_flight_data_domain_carries_the_daemon_status_and_the_flights():
                 ended_at="2026-12-02T14:02:10Z",
                 end_reason="cut",
                 flown=False,
-                px4_logs=[{"file": "2026-12-02_13-41-00Z.ulg", "size": 10, "state": "staged"}],
+                px4_logs=[{"file": "2026-12-02_13-41-00Z.ulg", "size": 10, "state": "on_px4",
+                           "listed": "2026-12-02T13:41:00Z"}],
             ),
         ],
     )
@@ -256,7 +269,7 @@ def test_flight_data_domain_carries_the_daemon_status_and_the_flights():
     assert isinstance(actual, FlightDataDomainState)
     assert actual.px4_log.blocking is True
     assert actual.flights[0].open is True
-    assert actual.flights[1].flown is False and actual.flights[1].px4_logs[0].state == "staged"
+    assert actual.flights[1].flown is False and actual.flights[1].px4_logs[0].state == "on_px4"
     assert FlightDataDomainState().px4_log is None
     assert "rosbag" not in OperatorStateSnapshot.model_fields
     assert DomainName.FLIGHT_DATA.value == "flight_data"
@@ -295,7 +308,6 @@ def test_system_domain_carries_iii_state_and_the_flights_log_folder():
     assert actual.iii_state == "stopped"
     assert actual.log_session_id == "2026-12-01_14-15-02Z"
     assert SystemDomainState().iii_state == "unknown"
-    # The auto stop is the daemon's (flight data domain), not the runtime's.
     assert "auto_stop" not in SystemDomainState.model_fields
     with pytest.raises(ValidationError):
         SystemDomainState(iii_state="booting")
