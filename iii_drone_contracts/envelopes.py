@@ -661,6 +661,49 @@ class FlightDataStorage(DaemonStatusModel):
     free_bytes: int | None = None
 
 
+class FlightDataPx4Reboot(DaemonStatusModel):
+    """The running or last flight controller reboot (``iii px4 reboot``).
+
+    The daemon reboots PX4 through its PX4 link and follows it back. Its
+    stages (``state``): ``sending`` (requested), ``rebooting`` (waiting for
+    the link to drop), ``returning`` (link dropped, waiting for PX4's
+    heartbeat), ``parameters`` (heartbeat back, waiting for PX4's
+    parameters), then ``done`` or ``failed``; ``idle`` before the first one.
+    While ``active`` the PX4 link's loss is the planned part of the reboot,
+    not a fault. Each ``*_after_seconds`` is counted from the request.
+
+    ``timeout_seconds`` and ``overdue`` are the Runtime API's: a reboot
+    still active after ``timeout_seconds`` is overdue, and the link's loss is
+    a fault again.
+    """
+
+    active: bool = False
+    state: str = "idle"
+    id: int | None = None
+    # ISO 8601 UTC.
+    requested_at: str | None = None
+    forced: bool | None = None
+    overridden: list[str] = Field(default_factory=list)
+    # While active: since the request, at the daemon's status read.
+    elapsed_seconds: float | None = None
+    # Once finished: the whole reboot.
+    seconds: float | None = None
+    link_dropped_after_seconds: float | None = None
+    heartbeat_after_seconds: float | None = None
+    parameters_after_seconds: float | None = None
+    # The clock keeper's check after the reboot (real, opti_track).
+    clock: dict[str, Any] | None = None
+    error: str | None = None
+    detail: str | None = None
+    timeout_seconds: float | None = None
+    overdue: bool = False
+
+    @property
+    def planned_link_loss(self) -> bool:
+        """The PX4 link's loss is the reboot's, not a fault."""
+        return bool(self.active) and not self.overdue
+
+
 class FlightDataStatus(DaemonStatusModel):
     """The system daemon's ``flight_data`` status object, as it reports it."""
 
@@ -671,6 +714,8 @@ class FlightDataStatus(DaemonStatusModel):
     px4_link: FlightDataPx4Link = Field(default_factory=FlightDataPx4Link)
     px4_log: FlightDataPx4Log = Field(default_factory=FlightDataPx4Log)
     storage: FlightDataStorage = Field(default_factory=FlightDataStorage)
+    # An older daemon without the reboot: idle.
+    px4_reboot: FlightDataPx4Reboot = Field(default_factory=FlightDataPx4Reboot)
 
 
 class FlightPx4Log(DaemonStatusModel):
@@ -745,8 +790,8 @@ class FlightDataDomainState(DomainMetadata):
     """The runtime host's flight data, owned by the system daemon.
 
     The daemon's ``flight_data`` status (the open flight, the recording, the
-    PX4 link, the PX4 logs and the storage) and the
-    flights in ``flight-data/<profile>/`` read from the tree, newest first.
+    PX4 link, the PX4 logs, the storage and the flight controller reboot) and
+    the flights in ``flight-data/<profile>/`` read from the tree, newest first.
     """
 
     latest: dict[str, Any] = Field(default_factory=dict)
@@ -757,6 +802,7 @@ class FlightDataDomainState(DomainMetadata):
     px4_link: FlightDataPx4Link | None = None
     px4_log: FlightDataPx4Log | None = None
     storage: FlightDataStorage | None = None
+    px4_reboot: FlightDataPx4Reboot | None = None
     # Newest first.
     flights: list[FlightSummary] = Field(default_factory=list)
 

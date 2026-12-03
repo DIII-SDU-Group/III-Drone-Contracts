@@ -8,6 +8,7 @@ from iii_drone_contracts import (
     EventSource,
     ExternalVisionState,
     FlightDataDomainState,
+    FlightDataPx4Reboot,
     FlightDataStatus,
     FlightSegment,
     FlightSummary,
@@ -273,6 +274,42 @@ def test_flight_data_domain_carries_the_daemon_status_and_the_flights():
     assert FlightDataDomainState().px4_log is None
     assert "rosbag" not in OperatorStateSnapshot.model_fields
     assert DomainName.FLIGHT_DATA.value == "flight_data"
+
+
+def test_flight_data_status_reads_the_daemons_px4_reboot():
+    # As Supervision's Px4Rebooter reports a reboot whose link dropped.
+    raw = {
+        **DAEMON_FLIGHT_DATA,
+        "px4_link": {"connected": False, "armed": None, "in_air": None, "landed_state": None,
+                     "error": "PX4 heartbeat lost"},
+        "px4_reboot": {
+            "active": True, "state": "returning", "id": 2, "requested_at": "2026-12-03T19:20:00Z",
+            "forced": False, "overridden": [], "seconds": None, "link_dropped_after_seconds": 1.4,
+            "heartbeat_after_seconds": None, "parameters_after_seconds": None, "clock": None,
+            "error": None, "detail": "waiting for PX4's heartbeat", "elapsed_seconds": 12.3,
+            "a_field_a_newer_daemon_adds": True,
+        },
+    }
+
+    status = FlightDataStatus.model_validate(raw)
+
+    reboot = status.px4_reboot
+    assert reboot.active is True and reboot.state == "returning" and reboot.id == 2
+    assert reboot.link_dropped_after_seconds == 1.4 and reboot.elapsed_seconds == 12.3
+    assert reboot.overdue is False and reboot.planned_link_loss is True
+    reboot.overdue = True
+    assert reboot.planned_link_loss is False
+    # A daemon without the reboot (older): idle, never a planned link loss.
+    older = FlightDataStatus.model_validate({"root": "/r", "profile": "sim"})
+    assert older.px4_reboot.state == "idle" and older.px4_reboot.planned_link_loss is False
+    assert FlightDataDomainState().px4_reboot is None
+
+    state = FlightDataDomainState(px4_reboot=FlightDataPx4Reboot(state="done", seconds=41.0, timeout_seconds=180.0))
+    actual = OperatorStatePatch.model_validate_json(
+        OperatorStatePatch(domain=DomainName.FLIGHT_DATA, state=state).model_dump_json()
+    ).state
+    assert actual.px4_reboot.state == "done" and actual.px4_reboot.seconds == 41.0
+    assert actual.px4_reboot.timeout_seconds == 180.0
 
 
 def test_flight_timeline_carries_events_and_segments():
