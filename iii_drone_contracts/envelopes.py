@@ -452,6 +452,41 @@ class PylonEndpoint(ContractModel):
     y: float
 
 
+# A stored overview older than this needs the operator's confirmation before a
+# mission that uses it starts: with RTK it is only valid for the base session
+# it was captured in, and a new session (a new base survey-in) shifts it.
+OVERVIEW_CAPTURE_MAX_AGE_SECONDS = 12 * 3600.0
+
+
+class OverviewOrigin(ContractModel):
+    """The PX4 EKF origin a set of world coordinates is in (vehicle_local_position ref_*)."""
+
+    valid: bool = False
+    ref_timestamp_us: int = 0
+    ref_lat_deg: float | None = None
+    ref_lon_deg: float | None = None
+    ref_alt_m: float | None = None
+
+
+class OverviewCapture(ContractModel):
+    """How and when a stored overview (or one pylon endpoint) was captured."""
+
+    format_version: int = 0
+    profile: str = ""
+    captured_at: datetime | None = None
+    flight_id: str = ""
+    source: str = ""
+    capture_origin: OverviewOrigin = Field(default_factory=OverviewOrigin)
+    gnss_fix_type: int = 0
+    gnss_fix: str = "unknown"
+    gnss_eph_m: float | None = None
+    gnss_epv_m: float | None = None
+    position_eph_m: float | None = None
+    position_epv_m: float | None = None
+    dead_reckoning: bool = False
+    item_count: int = 0
+
+
 class PylonOverviewStatus(ContractModel):
     valid: bool = False
     pylon_count: int = 0
@@ -465,6 +500,12 @@ class PylonOverviewStatus(ContractModel):
     source_timestamp: datetime | None = None
     freshness: Freshness = Freshness.UNKNOWN
     degraded_reason: str | None = None
+    # The runtime profile whose store this is, the PX4 origin the endpoints
+    # above are projected into, and one capture record per endpoint (in the
+    # order of pylons).
+    profile: str = ""
+    world_origin: OverviewOrigin = Field(default_factory=OverviewOrigin)
+    captures: list[OverviewCapture] = Field(default_factory=list)
 
 
 class Point3(ContractModel):
@@ -501,6 +542,11 @@ class PowerlineDomainState(DomainMetadata):
     stored_overview_source: str = "none"
     stored_overview_valid: bool = False
     stored_overview_gnss_only: bool = False
+    stored_overview_profile: str = ""
+    stored_overview_world_origin: OverviewOrigin = Field(default_factory=OverviewOrigin)
+    stored_overview_capture: OverviewCapture | None = None
+    stored_overview_degraded_reason: str | None = None
+    overview_capture_max_age_s: float = OVERVIEW_CAPTURE_MAX_AGE_SECONDS
 
 
 class PayloadDomainState(DomainMetadata):

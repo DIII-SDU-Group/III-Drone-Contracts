@@ -41,6 +41,8 @@ def test_stable_command_id_values():
         CommandId.PERCEPTION_PL_MAPPER_FREEZE: "perception.pl_mapper.freeze",
         CommandId.PERCEPTION_PL_MAPPER_PAUSE: "perception.pl_mapper.pause",
         CommandId.POWERLINE_OVERVIEW_UPDATE: "powerline.overview.update",
+        CommandId.POWERLINE_OVERVIEW_CLEAR: "powerline.overview.clear",
+        CommandId.PYLON_OVERVIEW_CLEAR: "pylon.overview.clear",
         CommandId.CONFIGURATION_APPLY: "configuration.apply",
         CommandId.RUNTIME_BOOT: "runtime.boot",
         CommandId.RUNTIME_SYSTEM_START: "runtime.system_start",

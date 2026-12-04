@@ -348,3 +348,46 @@ def test_system_domain_carries_iii_state_and_the_flights_log_folder():
     assert "auto_stop" not in SystemDomainState.model_fields
     with pytest.raises(ValidationError):
         SystemDomainState(iii_state="booting")
+
+
+def test_powerline_domain_carries_overview_capture_records_and_origin():
+    from datetime import datetime, timezone
+
+    from iii_drone_contracts import (
+        OVERVIEW_CAPTURE_MAX_AGE_SECONDS,
+        OverviewCapture,
+        OverviewOrigin,
+        PowerlineDomainState,
+        PylonOverviewStatus,
+    )
+
+    origin = OverviewOrigin(valid=True, ref_timestamp_us=5_000_000, ref_lat_deg=55.3675, ref_lon_deg=10.4312, ref_alt_m=12.0)
+    capture = OverviewCapture(
+        format_version=3,
+        profile="real",
+        captured_at=datetime(2026, 12, 4, 10, 0, tzinfo=timezone.utc),
+        flight_id="2026-12-04T09-58-01Z",
+        source="live_mapper_store",
+        capture_origin=origin,
+        gnss_fix_type=6,
+        gnss_fix="RTK fixed",
+        gnss_eph_m=0.014,
+        gnss_epv_m=0.021,
+        item_count=4,
+    )
+    state = PowerlineDomainState(
+        stored_overview_valid=True,
+        stored_overview_profile="real",
+        stored_overview_world_origin=origin,
+        stored_overview_capture=capture,
+        pylon_overview=PylonOverviewStatus(valid=True, profile="real", world_origin=origin, captures=[capture, capture]),
+    )
+    restored = PowerlineDomainState.model_validate(state.model_dump(mode="json"))
+    assert restored.stored_overview_capture == capture
+    assert restored.pylon_overview.captures[1].gnss_fix == "RTK fixed"
+    assert restored.stored_overview_world_origin.ref_timestamp_us == 5_000_000
+    assert restored.overview_capture_max_age_s == OVERVIEW_CAPTURE_MAX_AGE_SECONDS == 43200.0
+    # Older runtimes send none of the new fields.
+    legacy = PowerlineDomainState.model_validate({"stored_overview_valid": True})
+    assert legacy.stored_overview_capture is None
+    assert legacy.pylon_overview.captures == []

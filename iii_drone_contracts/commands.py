@@ -43,6 +43,7 @@ class CommandId(str, Enum):
     PERCEPTION_PL_MAPPER_FREEZE = "perception.pl_mapper.freeze"
     PERCEPTION_PL_MAPPER_PAUSE = "perception.pl_mapper.pause"
     POWERLINE_OVERVIEW_UPDATE = "powerline.overview.update"
+    POWERLINE_OVERVIEW_CLEAR = "powerline.overview.clear"
     PYLON_CAPTURE_CURRENT = "pylon.capture_current"
     PYLON_OVERVIEW_CLEAR = "pylon.overview.clear"
 
