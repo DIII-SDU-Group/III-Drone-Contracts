@@ -616,6 +616,8 @@ class FlightDataRecording(DaemonStatusModel):
     topic_count: int | None = None
     started_at: str | None = None
     error: str | None = None
+    # Free space is below the storage's hard floor: no bag records (``error`` says why).
+    blocked: bool = False
 
 
 class FlightDataPx4Link(DaemonStatusModel):
@@ -699,12 +701,30 @@ class FlightDataPx4Log(DaemonStatusModel):
 
 
 class FlightDataStorage(DaemonStatusModel):
+    """The flight data storage and its retention.
+
+    On the aircraft profiles retention never deletes a flight that was not
+    pulled (``keeps_unpulled``); in ``sim`` only the size budget applies and
+    ``min_free_bytes`` is None. Below ``hard_floor_bytes`` free no bag records
+    (``recording_blocked``). ``warning`` (kind ``floor``, ``unpulled`` or
+    ``low_space``) says what is short and what to do.
+    """
+
     used_bytes: int | None = None
     # III_FLIGHT_DATA_MAX_BYTES
     budget_bytes: int | None = None
-    # III_FLIGHT_DATA_MIN_FREE_BYTES
+    # III_FLIGHT_DATA_MIN_FREE_BYTES (None: free space never deletes a flight)
     min_free_bytes: int | None = None
     free_bytes: int | None = None
+    # III_FLIGHT_DATA_HARD_FLOOR_BYTES
+    hard_floor_bytes: int | None = None
+    keeps_unpulled: bool | None = None
+    # Flights the limits would delete, kept because they were not pulled.
+    unpulled_kept_count: int = 0
+    unpulled_kept_bytes: int = 0
+    recording_blocked: bool = False
+    warning_kind: str | None = None
+    warning: str | None = None
 
 
 class FlightDataPx4Reboot(DaemonStatusModel):
