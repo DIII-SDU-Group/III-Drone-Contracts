@@ -114,6 +114,7 @@ from .map_geometry import (  # noqa: E402
     PowerlineFrameStatus,
     TargetState,
 )
+from .payload import GripperCommandParameters  # noqa: E402
 from .operations import (  # noqa: E402
     CableLandingRequest,
     CableTakeoffRequest,
@@ -176,6 +177,7 @@ __all__ = [
     "FlightTimelineEvent",
     "OptiTrackCalibrationState",
     "GenericDomainState",
+    "GripperCommandParameters",
     "HandlerPermission",
     "HoverByObjectRequest",
     "HoverOnCableRequest",
