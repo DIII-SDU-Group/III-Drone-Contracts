@@ -15,6 +15,14 @@ def test_stable_command_id_values():
         CommandId.PX4_LAND: "px4.land",
         CommandId.PX4_HOLD: "px4.hold",
         CommandId.MISSION_ACTIVATE: "mission.activate",
+        CommandId.MISSION_RECHARGE_NOW: "mission.recharge_now",
+        CommandId.MISSION_STAY_ON_CABLE: "mission.stay_on_cable",
+        CommandId.MISSION_LEAVE_CABLE_NOW: "mission.leave_cable_now",
+        CommandId.MISSION_PROCEED: "mission.proceed",
+        CommandId.MISSION_CATALOG_STATUS: "mission.catalog.status",
+        CommandId.MISSION_CATALOG_LIST: "mission.catalog.list",
+        CommandId.MISSION_CATALOG_SHOW: "mission.catalog.show",
+        CommandId.MISSION_CATALOG_SELECT: "mission.catalog.select",
         CommandId.CUSTOM_OPERATION_ACTIVATE: "custom_operation.activate",
         CommandId.CUSTOM_OPERATION_VALIDATE: "custom_operation.validate",
         CommandId.CUSTOM_OPERATION_CANCEL: "custom_operation.cancel",
@@ -33,18 +41,22 @@ def test_stable_command_id_values():
         CommandId.PERCEPTION_PL_MAPPER_FREEZE: "perception.pl_mapper.freeze",
         CommandId.PERCEPTION_PL_MAPPER_PAUSE: "perception.pl_mapper.pause",
         CommandId.POWERLINE_OVERVIEW_UPDATE: "powerline.overview.update",
+        CommandId.POWERLINE_OVERVIEW_CLEAR: "powerline.overview.clear",
+        CommandId.PYLON_OVERVIEW_CLEAR: "pylon.overview.clear",
         CommandId.CONFIGURATION_APPLY: "configuration.apply",
         CommandId.RUNTIME_BOOT: "runtime.boot",
         CommandId.RUNTIME_SYSTEM_START: "runtime.system_start",
         CommandId.RUNTIME_SERVICE_RESTART: "runtime.service.restart",
-        CommandId.ROSBAG_START: "rosbag.start",
-        CommandId.ROSBAG_STOP: "rosbag.stop",
-        CommandId.ROSBAG_LIST: "rosbag.list",
-        CommandId.ROSBAG_DOWNLOAD: "rosbag.download",
+        CommandId.OPTI_TRACK_CALIBRATION_START: "opti_track.calibration.start",
+        CommandId.OPTI_TRACK_CALIBRATION_CANCEL: "opti_track.calibration.cancel",
+        CommandId.FLIGHT_DATA_STATUS: "flight_data.status",
+        CommandId.FLIGHT_DATA_LIST: "flight_data.list",
     }
 
     for command, value in expected.items():
         assert command.value == value
+    # Flight data belongs to the system daemon; the retired recorder's ids are gone.
+    assert not any(command.value.startswith("rosbag.") for command in CommandId)
 
 
 def test_control_owner_states_match_spec():
