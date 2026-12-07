@@ -108,3 +108,37 @@ def test_non_default_badge_shows_when_not_unsaved():
     status = ConfigurationStatus(pending_edits=False, unsaved=False, non_default=True)
 
     assert status.badges == ["Non-default"]
+
+
+def test_living_set_content_is_bound_to_its_hash():
+    import hashlib
+
+    import pytest
+    from pydantic import ValidationError
+
+    from iii_drone_contracts import ConfigurationLivingSet
+
+    content = "/**:\n  ros__parameters:\n    /a/b: 1.5\n"
+    living = ConfigurationLivingSet(
+        runtime_profile="opti_track",
+        host_profile="real",
+        exists=True,
+        active_set="tracked/default.yaml",
+        sets=["snapshots/lab.yaml", "tracked/default.yaml"],
+        reference="tracked/default.yaml",
+        content=content,
+        content_sha256=hashlib.sha256(content.encode()).hexdigest(),
+    )
+    assert ConfigurationLivingSet.model_validate_json(living.model_dump_json()) == living
+
+    with pytest.raises(ValidationError, match="does not match its SHA-256"):
+        ConfigurationLivingSet.model_validate(
+            {**living.model_dump(), "content": content + "# edited\n"}
+        )
+    with pytest.raises(ValidationError):
+        ConfigurationLivingSet.model_validate({**living.model_dump(), "runtime_profile": "lab"})
+    empty = ConfigurationLivingSet(
+        runtime_profile="real", exists=False, active_set="tracked/default.yaml",
+        reference="tracked/default.yaml",
+    )
+    assert empty.content is None and empty.sets == []

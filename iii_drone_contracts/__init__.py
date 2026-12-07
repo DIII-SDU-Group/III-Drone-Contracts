@@ -82,6 +82,7 @@ from .commands import (  # noqa: E402
 from .configuration import (  # noqa: E402
     ConfigurationApplyRequest,
     ConfigurationApplyResponse,
+    ConfigurationLivingSet,
     ConfigurationManifest,
     ConfigurationStatus,
     ParameterApplyResult,
@@ -147,6 +148,7 @@ __all__ = [
     "ConfigurationDomainState",
     "ConfigurationApplyRequest",
     "ConfigurationApplyResponse",
+    "ConfigurationLivingSet",
     "ConfigurationManifest",
     "ConfigurationStatus",
     "ControlDomainState",

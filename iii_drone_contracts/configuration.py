@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
+import hashlib
 from typing import Any, Literal
 
 from pydantic import Field, model_validator
@@ -192,3 +193,41 @@ class SnapshotOperationResponse(ContractModel):
     snapshot: SnapshotSummary | None = None
     status: ConfigurationStatus = Field(default_factory=ConfigurationStatus)
     message: str | None = None
+
+
+LIVING_SET_RUNTIME_PROFILES = ("hil", "opti_track", "real", "sim")
+
+
+class ConfigurationLivingSet(ContractModel):
+    """One parameter set of a runtime profile's living tree, read-only.
+
+    ``GET /cli/configuration/living-set`` answers it from the runtime host's
+    disk, so it works for any runtime profile (not only the one the
+    configuration server runs) and while the system is stopped. ``reference``
+    is the set that was read: the profile's active set unless the request
+    named one. ``sets`` lists every set of the profile (``tracked/...`` and
+    ``snapshots/...``). ``exists`` is False when the profile has no living
+    tree yet; ``content`` is then None.
+    """
+
+    runtime_profile: Literal["hil", "opti_track", "real", "sim"]
+    host_profile: str | None = None
+    exists: bool
+    active_set: str
+    default_set: str = "tracked/default.yaml"
+    sets: list[str] = Field(default_factory=list)
+    reference: str
+    content: str | None = None
+    content_sha256: str | None = None
+    detail: str | None = None
+
+    @model_validator(mode="after")
+    def content_is_identified(self):
+        if self.content is None:
+            if self.content_sha256 is not None:
+                raise ValueError("a living set without content has no content hash")
+            return self
+        digest = hashlib.sha256(self.content.encode("utf-8")).hexdigest()
+        if self.content_sha256 != digest:
+            raise ValueError("living set content does not match its SHA-256")
+        return self
