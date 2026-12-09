@@ -70,6 +70,8 @@ class CommandId(str, Enum):
 
     OPTI_TRACK_CALIBRATION_START = "opti_track.calibration.start"
     OPTI_TRACK_CALIBRATION_CANCEL = "opti_track.calibration.cancel"
+    # One-time migration of the retired managed-parameter calibration into the calibration file.
+    OPTI_TRACK_CALIBRATION_IMPORT = "opti_track.calibration.import"
     # Flight data belongs to the system daemon: the runtime only reads it.
     FLIGHT_DATA_STATUS = "flight_data.status"
     FLIGHT_DATA_LIST = "flight_data.list"

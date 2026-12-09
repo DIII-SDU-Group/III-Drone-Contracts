@@ -206,9 +206,12 @@ class OptiTrackCalibrationState(ContractModel):
     """The pose relay's body-alignment calibration (opti_track profile).
 
     The relay fits the fixed rotation between the OptiTrack rigid body's axes
-    and the flight controller's while the aircraft is moved by hand, applies
-    it when the fit is good enough, and the runtime persists it to the
-    profile's parameters. Angles are degrees, Z-Y-X.
+    and the flight controller's while the aircraft is moved by hand; when the
+    fit is good enough the runtime saves it to the aircraft's calibration
+    file and the relay reloads it. The relay forwards poses to PX4 only with
+    a valid calibration of its rigid body from that file (``calibrated``).
+    Angles are degrees, Z-Y-X; ``applied_*`` is the file's calibration the
+    relay uses, unset while it has none.
     """
 
     state: Literal["idle", "collecting", "succeeded", "failed", "cancelled", "unknown"] = "unknown"
@@ -233,6 +236,15 @@ class OptiTrackCalibrationState(ContractModel):
     applied_roll_deg: float | None = None
     applied_pitch_deg: float | None = None
     applied_yaw_deg: float | None = None
+    rigid_body_id: int | None = None
+    # The calibration file the relay reads, whether it holds a valid
+    # calibration of the rigid body (the relay forwards only then), and why
+    # not; when and how that calibration was made.
+    calibration_file: str | None = None
+    calibrated: bool | None = None
+    calibration_message: str | None = None
+    calibrated_at: str | None = None
+    calibration_source: str | None = None
     freshness: Freshness = Freshness.UNKNOWN
     timestamp: datetime | None = None
     persisted: bool | None = None
@@ -262,6 +274,11 @@ class ExternalVisionState(ContractModel):
     lab_stamp_age_ms: float | None = None
     origin_sent: bool | None = None
     rigid_body_id: str | None = None
+    # The relay forwards poses to PX4 only with a valid calibration
+    # (relay_calibrated); relay_forwarding: it forwards fresh poses now.
+    relay_calibrated: bool | None = None
+    relay_forwarding: bool | None = None
+    relay_calibration_message: str | None = None
     ev_pos_fused: bool | None = None
     ev_hgt_fused: bool | None = None
     ev_yaw_fused: bool | None = None
