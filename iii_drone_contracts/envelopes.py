@@ -354,6 +354,19 @@ class MissionSpecificationIdentity(ContractModel):
     experimental_warning: str | None = None
     catalog_ready: bool = False
     load_error: str | None = None
+    # The selection is drone state, persisted on the vehicle by the mission
+    # executor (docs/mission-and-behavior-layer.md, "Mission selection"):
+    # "default" (nothing stored), "selected" (by an operator since the
+    # executor started), "restored" (from the vehicle's store at start) or
+    # "fallback" (the stored selection could not be restored; selection_note
+    # says why). "unknown" before the executor reports it.
+    selection_source: Literal["default", "selected", "restored", "fallback", "unknown"] = "unknown"
+    selection_note: str | None = None
+    # The vehicle's store holds the active selection (it survives a restart).
+    selection_persisted: bool | None = None
+    # The last selection the executor refused, and when.
+    last_selection_refusal: str | None = None
+    last_selection_refusal_at: datetime | None = None
 
 
 class MissionIntentStatus(ContractModel):

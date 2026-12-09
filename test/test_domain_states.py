@@ -16,6 +16,7 @@ from iii_drone_contracts import (
     FlightTimelineEvent,
     MissionDomainState,
     MissionModeRegistryEntry,
+    MissionSpecificationIdentity,
     OperatorEvent,
     OperatorStatePatch,
     OperatorStateSnapshot,
@@ -113,6 +114,31 @@ def test_mission_domain_has_typed_mode_registry_entries():
     assert payload["modes"][0]["mode_key"] == "inspection_demo"
     assert payload["modes"][0]["mode_id"] == 30
     assert payload["modes"][0]["tree_success"] is None
+
+
+def test_mission_selection_is_reported_as_drone_state():
+    unknown = MissionSpecificationIdentity()
+    assert unknown.selection_source == "unknown"
+    assert unknown.selection_persisted is None
+
+    state = MissionDomainState(
+        specification=MissionSpecificationIdentity(
+            catalog_id="inspection-production",
+            default_catalog_id="inspection-production",
+            selection_source="fallback",
+            selection_note="the stored mission selection field-hover changed since it was selected",
+            selection_persisted=True,
+            last_selection_refusal="mission selection refused: PX4 reports the vehicle armed",
+            last_selection_refusal_at="2026-12-09T12:00:00Z",
+        )
+    )
+    payload = MissionDomainState.model_validate_json(state.model_dump_json()).specification
+    assert payload.selection_source == "fallback"
+    assert payload.selection_note.startswith("the stored mission selection")
+    assert payload.last_selection_refusal.endswith("armed")
+    assert payload.last_selection_refusal_at.year == 2026
+    with pytest.raises(ValidationError):
+        MissionSpecificationIdentity(selection_source="browser")
 
 
 def test_vehicle_external_vision_block_is_optional_and_round_trips():
