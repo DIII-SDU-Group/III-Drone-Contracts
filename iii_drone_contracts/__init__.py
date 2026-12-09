@@ -116,6 +116,7 @@ from .map_geometry import (  # noqa: E402
     TargetState,
 )
 from .payload import GripperCommandParameters  # noqa: E402
+from .lifecycle import LifecycleOperation, LifecycleStep  # noqa: E402
 from .operations import (  # noqa: E402
     CableLandingRequest,
     CableTakeoffRequest,
@@ -187,6 +188,8 @@ __all__ = [
     "InspectionStartEligibility",
     "InspectionPreflight",
     "InspectionPreflightItem",
+    "LifecycleOperation",
+    "LifecycleStep",
     "MapProjection",
     "MapPylonEndpoint",
     "MapSourceStatus",

@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import API_VERSION
+from .lifecycle import LifecycleOperation
 
 
 def utc_now() -> datetime:
@@ -196,6 +197,9 @@ class SystemDomainState(DomainMetadata):
     # its ``logs/`` folder.
     log_session_id: str | None = None
     log_session_dir: str | None = None
+    # The system daemon's running lifecycle operation, else its last one
+    # (boot, start, stop, restart, shutdown, a service command), step by step.
+    lifecycle_operation: LifecycleOperation | None = None
 
 
 class OptiTrackCalibrationState(ContractModel):
