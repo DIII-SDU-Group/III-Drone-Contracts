@@ -20,6 +20,7 @@ class ParameterValueType(str, Enum):
     STRING_ARRAY = "string_array"
     INTEGER_ARRAY = "integer_array"
     FLOAT_ARRAY = "float_array"
+    BOOL_ARRAY = "bool_array"
 
 
 class RestartRequired(str, Enum):

@@ -57,6 +57,28 @@ def test_manifest_supports_grouping_constraints_and_restart_metadata():
     assert loaded_parameter.default_value == 1.0
 
 
+def test_every_ros_parameter_type_has_a_manifest_value_type():
+    # One per rclcpp parameter type the configuration schema uses.
+    assert {item.value for item in ParameterValueType} == {
+        "bool",
+        "integer",
+        "float",
+        "string",
+        "bool_array",
+        "integer_array",
+        "float_array",
+        "string_array",
+    }
+    parameter = ParameterDefinition(
+        node_id="controller",
+        group_id="flags",
+        name="/control/flags",
+        value_type="bool_array",
+        current_value=[True, False],
+    )
+    assert parameter.value_type == ParameterValueType.BOOL_ARRAY
+
+
 def test_apply_results_return_per_parameter_success_and_error():
     request = ConfigurationApplyRequest(
         edits=[ParameterEdit(node_id="configuration_server", name="takeoff_height", value=2.0)],
