@@ -49,6 +49,7 @@ def test_stable_command_id_values():
         CommandId.RUNTIME_SERVICE_RESTART: "runtime.service.restart",
         CommandId.OPTI_TRACK_CALIBRATION_START: "opti_track.calibration.start",
         CommandId.OPTI_TRACK_CALIBRATION_CANCEL: "opti_track.calibration.cancel",
+        CommandId.OPTI_TRACK_CALIBRATION_IMPORT: "opti_track.calibration.import",
         CommandId.FLIGHT_DATA_STATUS: "flight_data.status",
         CommandId.FLIGHT_DATA_LIST: "flight_data.list",
     }
