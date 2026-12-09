@@ -1,0 +1,97 @@
+"""The workspace version a flight names, and the record verifier's parts."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from iii_drone_contracts import flight_record as fr
+from iii_drone_contracts.software_version import merge_stamp, summary, workspace_version
+
+
+def _git(root: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(root), "-c", "user.email=t@t", "-c", "user.name=t", *args],
+                   check=True, capture_output=True)
+
+
+def test_workspace_version_names_commit_dirty_paths_and_a_content_hash(tmp_path):
+    (tmp_path / "deps").mkdir()
+    (tmp_path / "deps" / "submodule-lock.txt").write_text("# lock\n")
+    (tmp_path / "a.txt").write_text("one\n")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "c")
+    clean = workspace_version(tmp_path)
+    assert clean["available"] and len(clean["commit"]) == 40
+    assert clean["dirty"] is False and clean["diff_sha256"] is None and clean["lock_sha256"]
+    (tmp_path / "a.txt").write_text("two\n")
+    (tmp_path / "new.txt").write_text("n\n")
+    first = workspace_version(tmp_path)
+    assert first["dirty_paths"] == ["a.txt", "new.txt"] and first["describe"].endswith("-dirty")
+    (tmp_path / "a.txt").write_text("three\n")
+    second = workspace_version(tmp_path)
+    # Two dirty trees with the same paths are told apart by their content.
+    assert second["diff_sha256"] != first["diff_sha256"]
+    assert "2 dirty paths" in summary(second)
+
+
+def test_workspace_version_without_git_is_unavailable(tmp_path):
+    version = workspace_version(tmp_path)
+    assert version["available"] is False and summary(version).startswith("unknown")
+
+
+def test_merge_stamp_keeps_every_component_s_last_deployment():
+    version = {"commit": "s" * 40, "dirty_paths": ["src/Core/x.cpp"],
+               "submodules": {"src/Core": {"commit": "c" * 40}, "src/Mission": {"commit": "m" * 40}}}
+    first = merge_stamp(None, {"deployed_at": "t1", "version": version, "synced_paths": ["setup", "src/Core", "src/Mission"]})
+    second = merge_stamp(first, {"deployed_at": "t2", "version": version, "synced_paths": ["src/Mission"]})
+    assert second["components"]["src/Core"] == {"commit": "c" * 40, "dirty": True, "dirty_paths": ["src/Core/x.cpp"],
+                                                "deployed_at": "t1"}
+    assert second["components"]["src/Mission"]["deployed_at"] == "t2"
+    assert second["components"]["setup"]["commit"] == "s" * 40
+    assert second["previous_deployed_at"] == "t1"
+
+
+def _record(tmp_path: Path, **meta) -> Path:
+    start = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
+    flight = tmp_path / "f"
+    flight.mkdir()
+    data = {"id": "f", "profile": "sim", "started_at": "2026-12-09T12:00:00Z", "ended_at": "2026-12-09T12:01:00Z",
+            "end_reason": "cut", "software": {"source": "git", "summary": "abc"}, **meta}
+    (flight / "flight.yaml").write_text(json.dumps(data))
+    (flight / "timeline.jsonl").write_text("")
+    (flight / "resources.jsonl").write_text("".join(
+        json.dumps({"t": (start + timedelta(seconds=s)).strftime("%Y-%m-%dT%H:%M:%SZ"), "cpu": {"total": 10},
+                    "throttled_now": "0x0", "throttled": "0x0" if s < 30 else "0x50000"}) + "\n"
+        for s in range(60)))
+    return flight
+
+
+def test_resources_warn_on_throttling_or_under_voltage_during_the_flight(tmp_path):
+    flight = _record(tmp_path)
+    checks = {check.part: check for check in fr.check_resources(flight, json.loads((flight / "flight.yaml").read_text()),
+                                                                 open_flight=False, now=None)}
+    resources = checks["resources"]
+    # 0x50000: under-voltage and throttling occurred since the first sample.
+    assert resources.level == fr.WARN and "under-voltage" in resources.text and "throttled" in resources.text
+
+
+def test_a_gap_in_the_resource_samples_is_a_warning(tmp_path):
+    flight = _record(tmp_path)
+    lines = (flight / "resources.jsonl").read_text().splitlines()
+    (flight / "resources.jsonl").write_text("\n".join(lines[:10] + lines[40:]) + "\n")
+    check = fr.check_resources(flight, json.loads((flight / "flight.yaml").read_text()), open_flight=False, now=None)[0]
+    assert check.level == fr.WARN and "a gap of 31 s" in check.text
+
+
+def test_the_logs_of_every_process_the_flight_saw(tmp_path):
+    flight = _record(tmp_path)
+    events = [{"event": "processes_running", "processes": [{"name": "mmwave", "pid": 1}]},
+              {"event": "node_started", "node": "maneuver_controller"},
+              {"event": "process_started", "node": "tf", "pid": 3}]
+    (flight / "logs" / "mmwave").mkdir(parents=True)
+    (flight / "logs" / "mmwave" / "output.log").write_text("x\n")
+    check = fr.check_logs(flight, {"profile": "sim"}, events)[0]
+    assert check.level == fr.FAIL and "maneuver_controller, tf" in check.text
