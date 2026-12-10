@@ -118,3 +118,27 @@ def test_the_logs_of_every_process_the_flight_saw(tmp_path):
     (flight / "logs" / "mmwave" / "output.log").write_text("x\n")
     check = fr.check_logs(flight, {"profile": "sim"}, events)[0]
     assert check.level == fr.FAIL and "maneuver_controller, tf" in check.text
+
+
+def test_compact_version_keeps_the_count_and_the_summary_of_every_dirty_path():
+    from iii_drone_contracts.software_version import compact_version, summary
+
+    version = {
+        "available": True,
+        "commit": "a" * 40,
+        "describe": "III-v2.2-1-gaaaaaaa-dirty",
+        "dirty": True,
+        "dirty_paths": [f"cc_ws/file_{index:05d}" for index in range(9242)],
+        "diff_sha256": "28581bef05cc9410",
+    }
+    compact = compact_version(version, limit=50)
+    assert compact["dirty_paths"] == version["dirty_paths"][:50]
+    assert compact["dirty_path_count"] == 9242
+    assert compact["dirty_paths_truncated"] is True
+    assert compact["diff_sha256"] == version["diff_sha256"]
+    assert summary(compact) == summary(version)
+    assert "9242 dirty paths" in summary(compact)
+    small = compact_version({**version, "dirty_paths": ["a", "b"]})
+    assert small["dirty_paths"] == ["a", "b"] and small["dirty_path_count"] == 2
+    assert "dirty_paths_truncated" not in small
+    assert compact_version(compact) == compact

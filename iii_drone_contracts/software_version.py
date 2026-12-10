@@ -19,6 +19,11 @@ deployment stamp, ``iii flight-data verify`` checks it) and the system daemon
   trees).
 - ``summary(version) -> str``: one line, e.g. ``abc1234-dirty (3 dirty paths,
   diff 9f2c41d0) on deployment-infrastructure-redesign``.
+- ``compact_version(version, limit=RECORDED_DIRTY_PATHS) -> dict``: the
+  version a flight record keeps: the first ``limit`` dirty paths, their count
+  (``dirty_path_count``) and ``dirty_paths_truncated``; the content hash
+  still covers every one. A tree with thousands of untracked files made every
+  flight.yaml a megabyte, rewritten at each flight record update.
 - ``merge_stamp(previous, deployment) -> dict``: the stamp after a deployment:
   ``deployment`` (the latest) plus ``components``, each synchronized path with
   the version it was last deployed from (a deployment may send only some
@@ -44,6 +49,8 @@ LOCK_FILE = "deps/submodule-lock.txt"
 # Untracked files larger than this enter the content hash by size only.
 UNTRACKED_HASH_LIMIT = 1_000_000
 GIT_TIMEOUT_S = 30.0
+# Dirty paths a flight record lists (compact_version); the count is kept.
+RECORDED_DIRTY_PATHS = 50
 
 Runner = Callable[..., subprocess.CompletedProcess]
 
@@ -212,7 +219,9 @@ def summary(version: Mapping[str, Any] | None) -> str:
         return f"unknown ({detail})" if detail else "unknown"
     text = str(version.get("describe") or str(version["commit"])[:12])
     if version.get("dirty"):
-        count = len(version.get("dirty_paths") or [])
+        count = version.get("dirty_path_count")
+        if not isinstance(count, int):
+            count = len(version.get("dirty_paths") or [])
         text += f" ({count} dirty path{'s' if count != 1 else ''}, diff {version.get('diff_sha256')})"
     deviations = version.get("lock_deviations") or {}
     if deviations:
@@ -220,6 +229,20 @@ def summary(version: Mapping[str, Any] | None) -> str:
     if version.get("branch"):
         text += f" on {version['branch']}"
     return text
+
+
+def compact_version(version: Mapping[str, Any] | None, limit: int = RECORDED_DIRTY_PATHS) -> dict[str, Any]:
+    """``version`` with at most ``limit`` dirty paths listed (see the module doc)."""
+    if not isinstance(version, Mapping):
+        return {}
+    compact = dict(version)
+    paths = list(version.get("dirty_paths") or [])
+    count = version.get("dirty_path_count")
+    compact["dirty_path_count"] = count if isinstance(count, int) else len(paths)
+    if len(paths) > limit:
+        compact["dirty_paths"] = paths[:limit]
+        compact["dirty_paths_truncated"] = True
+    return compact
 
 
 def merge_stamp(previous: Mapping[str, Any] | None, deployment: Mapping[str, Any]) -> dict[str, Any]:
