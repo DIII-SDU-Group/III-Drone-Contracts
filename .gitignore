@@ -1,2 +1,4 @@
 *.egg-info/
 __pycache__/
+# setuptools output of a pip install from this checkout (install_gc's venv).
+build/

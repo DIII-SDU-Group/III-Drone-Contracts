@@ -37,6 +37,29 @@ def test_workspace_version_names_commit_dirty_paths_and_a_content_hash(tmp_path)
     assert "2 dirty paths" in summary(second)
 
 
+def test_workspace_version_counts_tracked_changes_and_untracked_files_outside_ignored_trees(tmp_path):
+    (tmp_path / ".gitignore").write_text("rosbags/\ncc_ws/src/\n")
+    (tmp_path / "a.txt").write_text("one\n")
+    (tmp_path / "gone.txt").write_text("x\n")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "c")
+    for ignored in ("rosbags/flight/bag_0.mcap", "cc_ws/src/repo/a.cpp"):
+        (tmp_path / ignored).parent.mkdir(parents=True)
+        (tmp_path / ignored).write_text("local\n")
+    assert workspace_version(tmp_path)["dirty"] is False
+
+    (tmp_path / "a.txt").write_text("two\n")
+    (tmp_path / "gone.txt").unlink()
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "notes" / "new.md").write_text("n\n")
+    version = workspace_version(tmp_path)
+    assert version["dirty_paths"] == ["a.txt", "gone.txt", "notes/new.md"]
+    # Ignored content neither counts nor changes the content hash.
+    (tmp_path / "rosbags" / "flight" / "bag_0.mcap").write_text("other\n")
+    assert workspace_version(tmp_path)["diff_sha256"] == version["diff_sha256"]
+
+
 def test_workspace_version_without_git_is_unavailable(tmp_path):
     version = workspace_version(tmp_path)
     assert version["available"] is False and summary(version).startswith("unknown")
