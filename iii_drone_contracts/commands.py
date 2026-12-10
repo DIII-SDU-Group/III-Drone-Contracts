@@ -15,6 +15,11 @@ class CommandId(str, Enum):
     MISSION_RECHARGE_NOW = "mission.recharge_now"
     MISSION_STAY_ON_CABLE = "mission.stay_on_cable"
     MISSION_LEAVE_CABLE_NOW = "mission.leave_cable_now"
+    MISSION_PROCEED = "mission.proceed"
+    MISSION_CATALOG_STATUS = "mission.catalog.status"
+    MISSION_CATALOG_LIST = "mission.catalog.list"
+    MISSION_CATALOG_SHOW = "mission.catalog.show"
+    MISSION_CATALOG_SELECT = "mission.catalog.select"
     CUSTOM_OPERATION_ACTIVATE = "custom_operation.activate"
 
     CUSTOM_OPERATION_VALIDATE = "custom_operation.validate"
@@ -38,6 +43,7 @@ class CommandId(str, Enum):
     PERCEPTION_PL_MAPPER_FREEZE = "perception.pl_mapper.freeze"
     PERCEPTION_PL_MAPPER_PAUSE = "perception.pl_mapper.pause"
     POWERLINE_OVERVIEW_UPDATE = "powerline.overview.update"
+    POWERLINE_OVERVIEW_CLEAR = "powerline.overview.clear"
     PYLON_CAPTURE_CURRENT = "pylon.capture_current"
     PYLON_OVERVIEW_CLEAR = "pylon.overview.clear"
 
@@ -62,10 +68,13 @@ class CommandId(str, Enum):
     RUNTIME_LIST_ENTITIES = "runtime.list_entities"
     RUNTIME_LIST_SERVICES = "runtime.list_services"
 
-    ROSBAG_START = "rosbag.start"
-    ROSBAG_STOP = "rosbag.stop"
-    ROSBAG_LIST = "rosbag.list"
-    ROSBAG_DOWNLOAD = "rosbag.download"
+    OPTI_TRACK_CALIBRATION_START = "opti_track.calibration.start"
+    OPTI_TRACK_CALIBRATION_CANCEL = "opti_track.calibration.cancel"
+    # One-time migration of the retired managed-parameter calibration into the calibration file.
+    OPTI_TRACK_CALIBRATION_IMPORT = "opti_track.calibration.import"
+    # Flight data belongs to the system daemon: the runtime only reads it.
+    FLIGHT_DATA_STATUS = "flight_data.status"
+    FLIGHT_DATA_LIST = "flight_data.list"
 
 
 class ControlOwnerState(str, Enum):
