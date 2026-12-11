@@ -62,3 +62,7 @@ means every operator surface is available; an absent `external_vision` means
 the profile does not position from external vision. A runtime rejects a
 command its profile does not support with `profile_restricted` and the message
 `<thing> is not available in the <profile> profile`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
