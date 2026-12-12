@@ -120,6 +120,37 @@ def test_the_logs_of_every_process_the_flight_saw(tmp_path):
     assert check.level == fr.FAIL and "maneuver_controller, tf" in check.text
 
 
+def test_the_runtime_names_the_daemon_setup_and_every_process_command_line(tmp_path):
+    events = [{"event": "processes_running", "processes": [{"name": "charger_gripper", "pid": 1}]},
+              {"event": "process_started", "node": "tf", "pid": 3}]
+    runtime = {"daemon": {"pid": 9, "started_at": "2026-12-09T11:00:00Z"},
+               "setup_drift": {"state": "current"}, "environment": {"ROS_DOMAIN_ID": "0"},
+               "log_levels": {"maneuver_controller": "debug", "pl_mapper": "info"}, "log_level_default": "info"}
+    flight = _record(tmp_path, runtime=runtime)
+    meta = json.loads((flight / "flight.yaml").read_text())
+    (flight / "processes.jsonl").write_text(
+        json.dumps({"name": "charger_gripper", "pid": 1, "argv": ["python3", "node.py"]}) + "\n")
+    check = fr.check_runtime(flight, meta, events, open_flight=False)[0]
+    assert check.level == fr.WARN and "no command line for tf (1/2 processes)" in check.text
+    assert "log levels info (maneuver_controller debug)" in check.text
+
+    with (flight / "processes.jsonl").open("a") as stream:
+        stream.write(json.dumps({"name": "tf", "pid": 3, "argv": ["tf"]}) + "\n")
+    check = fr.check_runtime(flight, meta, events, open_flight=False)[0]
+    assert check.level == fr.OK and "2/2 processes' command lines" in check.text and "setup current" in check.text
+
+    # The int2 fault of 2026-12-11: a stale daemon handing out debugger ports.
+    stale = {**runtime, "setup_drift": {"state": "changed", "detail": "changed since ...: setup/paths.bash"},
+             "debug_ports": ["CHARGER_GRIPPER_DEBUG_PORT"]}
+    check = fr.check_runtime(flight, {**meta, "runtime": stale}, events, open_flight=False)[0]
+    assert check.level == fr.WARN and "setup changed since it started" in check.text
+    assert "CHARGER_GRIPPER_DEBUG_PORT" in check.text
+
+    older = fr.check_runtime(flight, {**meta, "runtime": None}, events, open_flight=False)[0]
+    assert older.level == fr.WARN and "an older daemon" in older.text
+    assert "runtime" in {check.part for check in fr.verify_flight(flight)}
+
+
 def test_compact_version_keeps_the_count_and_the_summary_of_every_dirty_path():
     from iii_drone_contracts.software_version import compact_version, summary
 

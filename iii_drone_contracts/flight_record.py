@@ -24,7 +24,13 @@ Parts:
 - ``resources``: ``resources.jsonl`` at about 1 Hz over the flight; throttling
   or under-voltage during the flight is a warning;
 - ``logs``: ``logs/<process>/output.log`` for every process the flight saw run
-  (``processes_running``, ``process_started`` and ``node_started`` events) and the journal copy.
+  (``processes_running``, ``process_started`` and ``node_started`` events) and the journal copy;
+- ``runtime``: how the processes ran: flight.yaml ``runtime`` (the system
+  daemon's start, setup drift, environment and node log levels) and a
+  ``processes.jsonl`` command line for every process the flight saw run. A
+  daemon whose setup changed since it started, or Python debugger ports in
+  its environment, is a warning: its processes ran an old setup or under a
+  debugger (2026-12-11, the charger/gripper driver at 95 % of a core).
 
 Recording health (the system daemon's pre-arm gate on ``real`` and
 ``opti_track``, and ``iii flight-data verify`` of the open flight):
@@ -58,6 +64,7 @@ PARAMETER_UPDATES_FILE = "updates.jsonl"
 MISSIONS_DIRECTORY = "missions"
 MISSION_FILE = "mission.yaml"
 RESOURCES_FILE = "resources.jsonl"
+PROCESSES_FILE = "processes.jsonl"
 LOGS_DIRECTORY = "logs"
 JOURNAL_DIRECTORY = "journal"
 OUTPUT_LOG = "output.log"
@@ -495,6 +502,48 @@ def check_logs(path: Path, meta: Mapping[str, Any], events: Sequence[Mapping[str
     return checks
 
 
+def check_runtime(path: Path, meta: Mapping[str, Any], events: Sequence[Mapping[str, Any]], *,
+                  open_flight: bool) -> list[Check]:
+    """How the flight's processes ran: the daemon's setup and environment, every process's command line."""
+    runtime = meta.get("runtime")
+    if not isinstance(runtime, Mapping):
+        return [Check("runtime", WARN, "no runtime recorded (flight.yaml has no 'runtime': an older daemon); "
+                                       "the processes' environment and command lines are unknown")]
+    problems: list[str] = []
+    parts: list[str] = []
+    daemon = runtime.get("daemon") if isinstance(runtime.get("daemon"), Mapping) else {}
+    if daemon.get("started_at"):
+        parts.append(f"system daemon started {daemon['started_at']}")
+    drift = runtime.get("setup_drift") if isinstance(runtime.get("setup_drift"), Mapping) else {}
+    state = drift.get("state")
+    if state == "changed":
+        problems.append(f"the system daemon's setup changed since it started ({drift.get('detail') or 'changed'}): "
+                        "its processes may have run an old environment or code")
+    elif state:
+        parts.append(f"setup {state}")
+    if runtime.get("debug_ports"):
+        problems.append(f"Python debugger ports in the environment ({', '.join(runtime['debug_ports'])}): "
+                        "the Python nodes may have run under a debugger")
+    levels = runtime.get("log_levels") if isinstance(runtime.get("log_levels"), Mapping) else {}
+    default = runtime.get("log_level_default") or "info"
+    raised = sorted(f"{node} {level}" for node, level in levels.items() if level != default)
+    parts.append(f"log levels {default}" + (f" ({', '.join(raised)})" if raised else ""))
+    if not open_flight:
+        lines, torn = read_jsonl(path / PROCESSES_FILE)
+        seen = {str(line.get("name")) for line in lines if isinstance(line, Mapping) and line.get("argv")}
+        expected = expected_processes(events)
+        missing = [name for name in expected if name not in seen]
+        if missing:
+            problems.append(f"no command line for {', '.join(missing[:6])}" + (" ..." if len(missing) > 6 else "")
+                            + f" ({len(expected) - len(missing)}/{len(expected)} processes)")
+        else:
+            parts.append(f"{len(expected)}/{len(expected)} processes' command lines")
+        if torn:
+            problems.append(f"{torn} unreadable line(s) in {PROCESSES_FILE}")
+    text = "; ".join(parts)
+    return [Check("runtime", WARN if problems else OK, text + ("; " + "; ".join(problems) if problems else ""))]
+
+
 def check_bag_definitions(path: Path, *, open_flight: bool) -> list[Check]:
     """Every recorded topic decodes offline: a definition in the MCAP or in rosbag_definitions.json."""
     files = sorted(path.glob("rosbag*/*.mcap"))
@@ -584,4 +633,5 @@ def verify_flight(path: Path | str, *, open_flight: bool = False, now: datetime 
     checks += check_missions(path, events)
     checks += check_resources(path, meta, open_flight=open_flight, now=now or datetime.now(timezone.utc))
     checks += check_logs(path, meta, events)
+    checks += check_runtime(path, meta, events, open_flight=open_flight)
     return checks
