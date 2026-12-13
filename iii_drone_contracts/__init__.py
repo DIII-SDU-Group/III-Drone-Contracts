@@ -121,6 +121,7 @@ from .operations import (  # noqa: E402
     CableLandingRequest,
     CableTakeoffRequest,
     CustomOperationName,
+    CustomOperationResult,
     CustomOperationStartRequest,
     CustomOperationValidateRequest,
     HoverByObjectRequest,
@@ -128,6 +129,11 @@ from .operations import (  # noqa: E402
     HoverRequest,
     PositionOperationRequest,
     TargetOperationRequest,
+)
+from .maneuver_reasons import (  # noqa: E402
+    ADMISSION_REASON_CODES,
+    MANEUVER_REASON_CODES_VERSION,
+    ManeuverReasonCode,
 )
 
 __all__ = [
@@ -155,6 +161,7 @@ __all__ = [
     "ControlDomainState",
     "ControlOwnerState",
     "CustomOperationName",
+    "CustomOperationResult",
     "CustomOperationStartRequest",
     "CustomOperationValidateRequest",
     "DomainMetadata",
@@ -247,6 +254,9 @@ __all__ = [
     "SystemDomainState",
     "TargetState",
     "TargetOperationRequest",
+    "ADMISSION_REASON_CODES",
+    "MANEUVER_REASON_CODES_VERSION",
+    "ManeuverReasonCode",
     "TelemetryFieldState",
     "VehicleDomainState",
     "WebSocketMessage",
