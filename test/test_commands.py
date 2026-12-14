@@ -52,6 +52,7 @@ def test_stable_command_id_values():
         CommandId.OPTI_TRACK_CALIBRATION_IMPORT: "opti_track.calibration.import",
         CommandId.FLIGHT_DATA_STATUS: "flight_data.status",
         CommandId.FLIGHT_DATA_LIST: "flight_data.list",
+        CommandId.FLIGHT_DATA_CUT: "flight_data.cut",
     }
 
     for command, value in expected.items():

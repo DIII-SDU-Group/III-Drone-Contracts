@@ -257,8 +257,12 @@ def check_record(path: Path) -> tuple[dict[str, Any], list[Check]]:
     missing = [key for key in ("id", "profile", "started_at") if not meta.get(key)]
     if missing:
         return meta, [Check("record", FAIL, f"flight.yaml has no {', '.join(missing)}")]
-    state = "open" if not meta.get("ended_at") and not meta.get("cut_off") else (
-        "cut off" if meta.get("cut_off") else f"closed ({meta.get('end_reason')})")
+    if meta.get("cut_off"):
+        # Not flown and disarmed when switched off: nothing is missing; else cut off (an error).
+        state = ("ended by power-off" if meta.get("cut_off_kind") == "ended_by_power_off"
+                 else "cut off (repaired)" if meta.get("cut_off_repaired") else "cut off")
+    else:
+        state = "open" if not meta.get("ended_at") else f"closed ({meta.get('end_reason')})"
     return meta, [Check("record", OK, f"{meta['profile']} flight {meta['id']}, {state}")]
 
 

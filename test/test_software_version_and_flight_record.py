@@ -173,3 +173,21 @@ def test_compact_version_keeps_the_count_and_the_summary_of_every_dirty_path():
     assert small["dirty_paths"] == ["a", "b"] and small["dirty_path_count"] == 2
     assert "dirty_paths_truncated" not in small
     assert compact_version(compact) == compact
+
+
+def test_the_record_names_how_a_cut_off_flight_ended(tmp_path):
+    from iii_drone_contracts import flight_record
+
+    def state(**meta):
+        (tmp_path / "flight.yaml").write_text(
+            "\n".join(f"{key}: {value}" for key, value in {"id": "F", "profile": "real",
+                                                          "started_at": "2026-12-14T10:00:00Z", **meta}.items()))
+        _, checks = flight_record.check_record(tmp_path)
+        assert checks[0].level == flight_record.OK
+        return checks[0].text.split(", ", 1)[1]
+
+    assert state(ended_at="2026-12-14T10:10:00Z", end_reason="operator_cut") == "closed (operator_cut)"
+    assert state() == "open"
+    assert state(cut_off="true", cut_off_kind="ended_by_power_off") == "ended by power-off"
+    assert state(cut_off="true", cut_off_kind="cut_off", cut_off_repaired="true") == "cut off (repaired)"
+    assert state(cut_off="true") == "cut off"

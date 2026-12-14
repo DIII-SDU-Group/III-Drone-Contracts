@@ -75,6 +75,8 @@ class CommandId(str, Enum):
     # Flight data belongs to the system daemon: the runtime only reads it.
     FLIGHT_DATA_STATUS = "flight_data.status"
     FLIGHT_DATA_LIST = "flight_data.list"
+    # An operator's cut: the open flight closed cleanly, the next opened (never while armed).
+    FLIGHT_DATA_CUT = "flight_data.cut"
 
 
 class ControlOwnerState(str, Enum):
