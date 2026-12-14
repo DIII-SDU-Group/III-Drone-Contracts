@@ -16,5 +16,5 @@ setup(
     maintainer="ffn",
     maintainer_email="ffn@sdu.dk",
     description="ROS-free Pydantic API contracts for III-Drone operator/runtime APIs.",
-    license="Proprietary",
+    license="MIT",
 )

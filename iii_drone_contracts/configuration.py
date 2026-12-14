@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
+import hashlib
 from typing import Any, Literal
 
 from pydantic import Field, model_validator
@@ -19,6 +20,7 @@ class ParameterValueType(str, Enum):
     STRING_ARRAY = "string_array"
     INTEGER_ARRAY = "integer_array"
     FLOAT_ARRAY = "float_array"
+    BOOL_ARRAY = "bool_array"
 
 
 class RestartRequired(str, Enum):
@@ -90,6 +92,26 @@ class ConfigurationStatus(ContractModel):
     default_snapshot_id: str | None = None
     pending_restart: bool = False
     pending_constant_names: list[str] = Field(default_factory=list)
+    pending_boot_values: dict[str, Any] = Field(default_factory=dict)
+    tuning_session_id: str | None = None
+    tuning_baseline_id: str | None = None
+    tuning_target_id: str | None = None
+    tuning_runtime_profile: str | None = None
+    tuning_release_id: str | None = None
+    tuning_workspace_id: str | None = None
+    tuning_manifest_id: str | None = None
+    tuning_revision: int = 0
+    tuning_journal_sequence: int = 0
+    tuning_journal_checksum: str | None = None
+    tuning_created_at: datetime | None = None
+    tuning_updated_at: datetime | None = None
+    configuration_divergent: bool = False
+    divergent_observations: dict[str, Any] = Field(default_factory=dict)
+    mirror_state: Literal["not-required", "degraded", "current"] = "not-required"
+    mirror_ack_revision: int | None = None
+    mirror_ack_sequence: int | None = None
+    mirror_ack_checksum: str | None = None
+    mirror_error: str | None = None
     badges: list[Literal["Pending edits", "Unsaved", "Non-default", "Restart required"]] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -134,12 +156,20 @@ class ParameterApplyResult(ContractModel):
 
 class ConfigurationApplyRequest(ContractModel):
     edits: list[ParameterEdit]
+    request_id: str | None = None
+    expected_revision: int | None = Field(default=None, ge=0)
+    operator_id: str | None = None
 
 
 class ConfigurationApplyResponse(ContractModel):
     ok: bool
     results: list[ParameterApplyResult]
     status: ConfigurationStatus = Field(default_factory=ConfigurationStatus)
+    session_id: str | None = None
+    transaction_id: str | None = None
+    revision: int | None = None
+    transaction_status: str | None = None
+    idempotent_replay: bool = False
 
 
 class SnapshotSaveRequest(ContractModel):
@@ -164,3 +194,41 @@ class SnapshotOperationResponse(ContractModel):
     snapshot: SnapshotSummary | None = None
     status: ConfigurationStatus = Field(default_factory=ConfigurationStatus)
     message: str | None = None
+
+
+LIVING_SET_RUNTIME_PROFILES = ("hil", "opti_track", "real", "sim")
+
+
+class ConfigurationLivingSet(ContractModel):
+    """One parameter set of a runtime profile's living tree, read-only.
+
+    ``GET /cli/configuration/living-set`` answers it from the runtime host's
+    disk, so it works for any runtime profile (not only the one the
+    configuration server runs) and while the system is stopped. ``reference``
+    is the set that was read: the profile's active set unless the request
+    named one. ``sets`` lists every set of the profile (``tracked/...`` and
+    ``snapshots/...``). ``exists`` is False when the profile has no living
+    tree yet; ``content`` is then None.
+    """
+
+    runtime_profile: Literal["hil", "opti_track", "real", "sim"]
+    host_profile: str | None = None
+    exists: bool
+    active_set: str
+    default_set: str = "tracked/default.yaml"
+    sets: list[str] = Field(default_factory=list)
+    reference: str
+    content: str | None = None
+    content_sha256: str | None = None
+    detail: str | None = None
+
+    @model_validator(mode="after")
+    def content_is_identified(self):
+        if self.content is None:
+            if self.content_sha256 is not None:
+                raise ValueError("a living set without content has no content hash")
+            return self
+        digest = hashlib.sha256(self.content.encode("utf-8")).hexdigest()
+        if self.content_sha256 != digest:
+            raise ValueError("living set content does not match its SHA-256")
+        return self

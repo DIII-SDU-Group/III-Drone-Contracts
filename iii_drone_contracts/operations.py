@@ -69,3 +69,22 @@ class CustomOperationValidateRequest(ContractModel):
 
 class CustomOperationStartRequest(CustomOperationValidateRequest):
     hold_confirmed: bool = False
+
+
+class CustomOperationResult(ContractModel):
+    """A Custom Operation's result as the Runtime API reports it (operation
+    status ``result``, the ``result`` operation event).
+
+    ``error_code`` is the stable reason code (``maneuver_reasons.ManeuverReasonCode``,
+    empty on success or from a head without codes); ``error`` is the
+    operator-readable message. ``goal_refused``: Core refused the underlying
+    maneuver goal at admission. ``status`` is the ROS GoalStatus code, or
+    ``"cancelled"``.
+    """
+
+    success: bool = False
+    cancelled: bool = False
+    status: int | str | None = None
+    error: str = ""
+    error_code: str = ""
+    goal_refused: bool = False
